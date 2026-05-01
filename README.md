@@ -30,7 +30,7 @@ A production-grade network monitoring tool with real-time device discovery, cont
 
 **Windows:**
 ```bash
-irm https://raw.githubusercontent.com/thaha-2005/network-1_tool/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/thaha-2005/netmon/main/install.ps1 | iex
 ```
 **macOS:**
 ```bash
