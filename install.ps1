@@ -1,8 +1,7 @@
-# NetMon One-Line Installer - Fixed Version
-# Usage: irm https://raw.githubusercontent.com/thaha-2005/netmon/main/install.ps1 | iex
+# NetMon One-Line Installer - v3
+# irm https://raw.githubusercontent.com/thaha-2005/netmon/main/install.ps1 | iex
 
-# Always install to Desktop where user has full permissions
-$Desktop = [Environment]::GetFolderPath("Desktop")
+$Desktop    = [Environment]::GetFolderPath("Desktop")
 $InstallDir = Join-Path $Desktop "netmon"
 
 Write-Host ""
@@ -10,140 +9,141 @@ Write-Host "========================================" -ForegroundColor Cyan
 Write-Host "   NetMon - Network Monitoring Tool     " -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host ""
-Write-Host "[INFO] Installing to: $InstallDir" -ForegroundColor White
 
-# ── Check Node.js ────────────────────────────────────────────────────────────
+# Checks
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-    Write-Host "[ERROR] Node.js not found." -ForegroundColor Red
-    Write-Host "        Download from: https://nodejs.org" -ForegroundColor Yellow
-    Write-Host "        Install it, then run this command again." -ForegroundColor Yellow
-    Read-Host "Press Enter to exit"
-    exit 1
+    Write-Host "[ERROR] Node.js not found. Install from https://nodejs.org" -ForegroundColor Red
+    Read-Host "Press Enter to exit"; exit 1
 }
-Write-Host "[OK] Node.js found: $(node --version)" -ForegroundColor Green
+Write-Host "[OK] Node.js $(node --version)" -ForegroundColor Green
 
-# ── Check Git ────────────────────────────────────────────────────────────────
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-    Write-Host "[ERROR] Git not found." -ForegroundColor Red
-    Write-Host "        Download from: https://git-scm.com/download/win" -ForegroundColor Yellow
-    Read-Host "Press Enter to exit"
-    exit 1
+    Write-Host "[ERROR] Git not found. Install from https://git-scm.com/download/win" -ForegroundColor Red
+    Read-Host "Press Enter to exit"; exit 1
 }
 Write-Host "[OK] Git found" -ForegroundColor Green
 
-# ── Warn about Nmap ──────────────────────────────────────────────────────────
 if (-not (Get-Command nmap -ErrorAction SilentlyContinue)) {
-    Write-Host "[WARN] Nmap not found - device scanning will not work." -ForegroundColor Yellow
-    Write-Host "       Download: https://nmap.org/download.html" -ForegroundColor Yellow
-} else {
-    Write-Host "[OK] Nmap found" -ForegroundColor Green
-}
+    Write-Host "[WARN] Nmap not found. Get it: https://nmap.org/download.html" -ForegroundColor Yellow
+} else { Write-Host "[OK] Nmap found" -ForegroundColor Green }
 
-# ── Warn about MongoDB ───────────────────────────────────────────────────────
 if (-not (Get-Command mongod -ErrorAction SilentlyContinue)) {
-    Write-Host "[WARN] MongoDB not found - database will not work." -ForegroundColor Yellow
-    Write-Host "       Download: https://www.mongodb.com/try/download/community" -ForegroundColor Yellow
-} else {
-    Write-Host "[OK] MongoDB found" -ForegroundColor Green
-}
+    Write-Host "[WARN] MongoDB not found. Get it: https://www.mongodb.com/try/download/community" -ForegroundColor Yellow
+} else { Write-Host "[OK] MongoDB found" -ForegroundColor Green }
 
-Write-Host ""
-
-# ── Remove old install if exists ─────────────────────────────────────────────
+# Remove old install
 if (Test-Path $InstallDir) {
-    Write-Host "[INFO] Removing previous installation..." -ForegroundColor Yellow
+    Write-Host "[INFO] Removing old installation..." -ForegroundColor Yellow
     Remove-Item -Recurse -Force $InstallDir
 }
 
-# ── Clone repo to Desktop ────────────────────────────────────────────────────
-Write-Host "[INFO] Cloning NetMon to Desktop..." -ForegroundColor Cyan
+# Clone
+Write-Host ""
+Write-Host "[INFO] Cloning to Desktop\netmon ..." -ForegroundColor Cyan
 Set-Location $Desktop
 git clone https://github.com/thaha-2005/netmon.git
 
 if (-not (Test-Path $InstallDir)) {
-    Write-Host "[ERROR] Clone failed. Check your internet connection." -ForegroundColor Red
-    Read-Host "Press Enter to exit"
-    exit 1
+    Write-Host "[ERROR] Clone failed." -ForegroundColor Red
+    Read-Host "Press Enter to exit"; exit 1
+}
+Write-Host "[OK] Cloned" -ForegroundColor Green
+
+# Show what was cloned
+Write-Host ""
+Write-Host "[INFO] Repo contents:" -ForegroundColor White
+Get-ChildItem $InstallDir | ForEach-Object { Write-Host "       $_" -ForegroundColor Gray }
+
+# Detect backend and frontend folders
+$BackendDir  = $null
+$FrontendDir = $null
+
+# Check direct children for server.js or package.json with express
+Get-ChildItem $InstallDir -Directory | ForEach-Object {
+    $dir = $_.FullName
+    $pkg = Join-Path $dir "package.json"
+    if (Test-Path $pkg) {
+        $content = Get-Content $pkg -Raw
+        if ($content -match '"express"') { $BackendDir = $dir }
+        if ($content -match '"vite"' -or $content -match '"react"') { $FrontendDir = $dir }
+    }
+    if (Test-Path (Join-Path $dir "server.js")) { $BackendDir = $dir }
 }
 
-Write-Host "[OK] Repository cloned" -ForegroundColor Green
+# Fallback: check root for server.js
+if (-not $BackendDir -and (Test-Path (Join-Path $InstallDir "server.js"))) {
+    $BackendDir = $InstallDir
+}
 
-# ── Install backend dependencies ─────────────────────────────────────────────
+Write-Host ""
+Write-Host "[INFO] Backend  found : $BackendDir"  -ForegroundColor White
+Write-Host "[INFO] Frontend found : $FrontendDir" -ForegroundColor White
+
+if (-not $BackendDir) {
+    Write-Host ""
+    Write-Host "[ERROR] Cannot find backend. Your GitHub repo may be missing backend\ folder." -ForegroundColor Red
+    Write-Host "        Make sure backend\server.js and backend\package.json exist in your repo." -ForegroundColor Yellow
+    Read-Host "Press Enter to exit"; exit 1
+}
+
+# Install backend
 Write-Host ""
 Write-Host "[INFO] Installing backend packages..." -ForegroundColor Cyan
-Set-Location (Join-Path $InstallDir "backend")
+Set-Location $BackendDir
 npm install
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[ERROR] Backend npm install failed." -ForegroundColor Red
-    Read-Host "Press Enter to exit"
-    exit 1
+    Read-Host "Press Enter to exit"; exit 1
 }
-Write-Host "[OK] Backend packages installed" -ForegroundColor Green
+Write-Host "[OK] Backend ready" -ForegroundColor Green
 
-# ── Install frontend dependencies ─────────────────────────────────────────────
-Write-Host ""
-Write-Host "[INFO] Installing frontend packages..." -ForegroundColor Cyan
-Set-Location (Join-Path $InstallDir "frontend")
-npm install
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "[ERROR] Frontend npm install failed." -ForegroundColor Red
-    Read-Host "Press Enter to exit"
-    exit 1
-}
-Write-Host "[OK] Frontend packages installed" -ForegroundColor Green
-
-# ── Create .env file ──────────────────────────────────────────────────────────
-$EnvFile = Join-Path $InstallDir "backend\.env"
-if (-not (Test-Path $EnvFile)) {
-    $EnvContent = @"
-PORT=3001
-MONGODB_URI=mongodb://localhost:27017/netmon
-MONITOR_INTERVAL_MS=15000
-NMAP_PATH=C:\Program Files (x86)\Nmap\nmap.exe
-"@
-    Set-Content -Path $EnvFile -Value $EnvContent -Encoding utf8
-    Write-Host "[OK] Created .env file" -ForegroundColor Green
+# Install frontend
+if ($FrontendDir -and (Test-Path $FrontendDir)) {
+    Write-Host ""
+    Write-Host "[INFO] Installing frontend packages..." -ForegroundColor Cyan
+    Set-Location $FrontendDir
+    npm install
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] Frontend npm install failed." -ForegroundColor Red
+        Read-Host "Press Enter to exit"; exit 1
+    }
+    Write-Host "[OK] Frontend ready" -ForegroundColor Green
 }
 
-# ── Create start.ps1 launcher ─────────────────────────────────────────────────
-$StartScript = Join-Path $InstallDir "start.ps1"
-$StartContent = @"
-Write-Host 'Starting NetMon...' -ForegroundColor Cyan
+# Create .env
+$EnvPath = Join-Path $BackendDir ".env"
+if (-not (Test-Path $EnvPath)) {
+    "PORT=3001`nMONGODB_URI=mongodb://localhost:27017/netmon`nMONITOR_INTERVAL_MS=15000`nNMAP_PATH=C:\Program Files (x86)\Nmap\nmap.exe" | Set-Content -Path $EnvPath -Encoding utf8
+    Write-Host "[OK] Created .env" -ForegroundColor Green
+}
 
-# Start backend in new window
-Start-Process powershell -ArgumentList "-NoExit -Command `"Set-Location '$InstallDir\backend'; node server.js`""
+# Create start.ps1 using cmd windows (avoids PowerShell quoting issues)
+$StartPath = Join-Path $InstallDir "start.ps1"
+"Write-Host 'Starting backend...' -ForegroundColor Cyan" | Set-Content $StartPath -Encoding utf8
+"Start-Process cmd -ArgumentList '/k cd /d `"$BackendDir`" && node server.js'" | Add-Content $StartPath -Encoding utf8
+"Start-Sleep -Seconds 4" | Add-Content $StartPath -Encoding utf8
+if ($FrontendDir) {
+    "Write-Host 'Starting frontend...' -ForegroundColor Cyan" | Add-Content $StartPath -Encoding utf8
+    "Start-Process cmd -ArgumentList '/k cd /d `"$FrontendDir`" && npm run dev'" | Add-Content $StartPath -Encoding utf8
+    "Start-Sleep -Seconds 5" | Add-Content $StartPath -Encoding utf8
+}
+"Start-Process 'http://localhost:5173'" | Add-Content $StartPath -Encoding utf8
+"Write-Host 'NetMon launched! Check the two new windows.' -ForegroundColor Green" | Add-Content $StartPath -Encoding utf8
 
-# Wait for backend to boot
-Start-Sleep -Seconds 3
+Write-Host "[OK] Created start.ps1" -ForegroundColor Green
 
-# Start frontend in new window  
-Start-Process powershell -ArgumentList "-NoExit -Command `"Set-Location '$InstallDir\frontend'; npm run dev`""
-
-# Wait for frontend to boot
-Start-Sleep -Seconds 4
-
-# Open browser
-Start-Process 'http://localhost:5173'
-Write-Host 'NetMon is running! Browser opening...' -ForegroundColor Green
-"@
-Set-Content -Path $StartScript -Value $StartContent -Encoding utf8
-Write-Host "[OK] Created start.ps1 launcher" -ForegroundColor Green
-
-# ── Done ──────────────────────────────────────────────────────────────────────
+# Done
 Write-Host ""
 Write-Host "========================================" -ForegroundColor Green
 Write-Host "   Installation Complete!               " -ForegroundColor Green
 Write-Host "========================================" -ForegroundColor Green
 Write-Host ""
-Write-Host "Installed to: $InstallDir" -ForegroundColor White
-Write-Host ""
-Write-Host "To launch NetMon anytime, run:" -ForegroundColor Cyan
+Write-Host "To start NetMon anytime, open PowerShell and run:" -ForegroundColor Cyan
 Write-Host "   cd `"$InstallDir`"" -ForegroundColor White
 Write-Host "   .\start.ps1" -ForegroundColor White
 Write-Host ""
 
-$launch = Read-Host "Launch NetMon now? (y/n)"
-if ($launch -eq 'y') {
-    Set-Location $InstallDir
-    & $StartScript
+$go = Read-Host "Launch NetMon now? (y/n)"
+if ($go -eq 'y') {
+    & $StartPath
 }
